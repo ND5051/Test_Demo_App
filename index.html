@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stopwatch Pro</title>
+    <!-- Google Fonts: Outfit for general text, JetBrains Mono for monospace stopwatch numbers -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg-color: #080b11;
+            --card-bg: rgba(18, 24, 38, 0.65);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --primary: #00f2fe;
+            --primary-glow: rgba(0, 242, 254, 0.15);
+            --secondary: #4facfe;
+            --text-main: #f3f4f6;
+            --text-muted: #9ca3af;
+            
+            --success: #10b981;
+            --success-glow: rgba(16, 185, 129, 0.15);
+            --danger: #ef4444;
+            --danger-glow: rgba(239, 68, 68, 0.15);
+            --accent: #f59e0b;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Outfit', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* Abstract glowing background decorations */
+        body::before {
+            content: '';
+            position: absolute;
+            width: 400px;
+            height: 400px;
+            background: radial-gradient(circle, var(--primary-glow) 0%, transparent 70%);
+            top: 10%;
+            left: 10%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        body::after {
+            content: '';
+            position: absolute;
+            width: 400px;
+            height: 400px;
+            background: radial-gradient(circle, rgba(79, 172, 254, 0.12) 0%, transparent 70%);
+            bottom: 10%;
+            right: 10%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 460px;
+            padding: 24px;
+            z-index: 10;
+        }
+
+        .stopwatch-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 28px;
+            padding: 36px 28px;
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transition: all 0.3s ease;
+        }
+
+        .header {
+            margin-bottom: 24px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 1.8rem;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 4px;
+        }
+
+        .header p {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            font-weight: 400;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+
+        /* Circular display wrapper */
+        .display-wrapper {
+            position: relative;
+            width: 250px;
+            height: 250px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 32px;
+        }
+
+        .progress-ring {
+            position: absolute;
+            top: 0;
+            left: 0;
+            transform: rotate(-90deg);
+        }
+
+        .progress-ring__circle-bg {
+            stroke: rgba(255, 255, 255, 0.03);
+        }
+
+        .progress-ring__circle {
+            stroke: url(#gradient);
+            stroke-linecap: round;
+            transition: stroke-dashoffset 0.05s linear;
+        }
+
+        .time-display {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            z-index: 2;
+        }
+
+        .time-main {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 2.8rem;
+            font-weight: 700;
+            letter-spacing: -1px;
+            color: var(--text-main);
+            text-shadow: 0 0 20px rgba(0, 242, 254, 0.3);
+            line-height: 1;
+        }
+
+        .time-ms {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.4rem;
+            font-weight: 400;
+            color: var(--primary);
+            margin-top: 4px;
+            opacity: 0.9;
+        }
+
+        /* Controls button group */
+        .controls {
+            display: flex;
+            gap: 16px;
+            width: 100%;
+            justify-content: center;
+            margin-bottom: 28px;
+        }
+
+        .btn {
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: var(--text-main);
+            width: 64px;
+            height: 64px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            outline: none;
+        }
+
+        .btn svg {
+            width: 22px;
+            height: 22px;
+            fill: currentColor;
+            transition: transform 0.2s ease;
+        }
+
+        .btn:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(255, 255, 255, 0.15);
+            transform: translateY(-2px);
+        }
+
+        .btn:active {
+            transform: scale(0.95);
+        }
+
+        /* Main play/pause button has special accenting */
+        .btn-start {
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            border: none;
+            color: #000;
+            width: 76px;
+            height: 76px;
+            box-shadow: 0 8px 24px rgba(0, 242, 254, 0.3);
+        }
+
+        .btn-start:hover {
+            background: linear-gradient(135deg, #00f2fe, #60b2fe);
+            box-shadow: 0 12px 28px rgba(0, 242, 254, 0.45);
+            transform: translateY(-2px) scale(1.03);
+            color: #000;
+        }
+
+        .btn-start.paused {
+            background: linear-gradient(135deg, var(--success), #34d399);
+            box-shadow: 0 8px 24px var(--success-glow);
+        }
+
+        .btn-start.paused:hover {
+            box-shadow: 0 12px 28px rgba(16, 185, 129, 0.35);
+        }
+
+        .btn-lap:disabled, .btn-reset:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+            pointer-events: none;
+        }
+
+        /* Lap display container */
+        .laps-container {
+            width: 100%;
+            max-height: 200px;
+            overflow-y: auto;
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+            padding-top: 16px;
+            display: none; /* Hidden by default, shown when laps exist */
+        }
+
+        /* Scrollbar customizing */
+        .laps-container::-webkit-scrollbar {
+            width: 6px;
+        }
+        .laps-container::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .laps-container::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+        }
+        .laps-container::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .lap-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 12px;
+            border-radius: 10px;
+            margin-bottom: 6px;
+            font-size: 0.9rem;
+            animation: slideIn 0.3s ease forwards;
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid transparent;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-8px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .lap-number {
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        .lap-time {
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 600;
+        }
+
+        .lap-delta {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        /* Highlight special laps */
+        .lap-fastest {
+            background: var(--success-glow);
+            border-color: rgba(16, 185, 129, 0.25);
+        }
+        .lap-fastest .lap-number {
+            color: var(--success);
+        }
+        .lap-fastest .lap-time {
+            color: var(--success);
+        }
+
+        .lap-slowest {
+            background: var(--danger-glow);
+            border-color: rgba(239, 68, 68, 0.2);
+        }
+        .lap-slowest .lap-number {
+            color: var(--danger);
+        }
+        .lap-slowest .lap-time {
+            color: var(--danger);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="stopwatch-card">
+            
+            <div class="header">
+                <h1>Stopwatch Pro</h1>
+                <p>Smart & Clean Precision Timer</p>
+            </div>
+
+            <div class="display-wrapper">
+                <!-- Circular Indicator -->
+                <svg class="progress-ring" width="250" height="250">
+                    <defs>
+                        <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#00f2fe" />
+                            <stop offset="100%" stop-color="#4facfe" />
+                        </linearGradient>
+                    </defs>
+                    <circle
+                        class="progress-ring__circle-bg"
+                        stroke-width="6"
+                        fill="transparent"
+                        r="115"
+                        cx="125"
+                        cy="125"/>
+                    <circle
+                        id="progressCircle"
+                        class="progress-ring__circle"
+                        stroke-dasharray="722.5"
+                        stroke-dashoffset="722.5"
+                        stroke-width="6"
+                        fill="transparent"
+                        r="115"
+                        cx="125"
+                        cy="125"/>
+                </svg>
+                
+                <!-- Main digital interface -->
+                <div class="time-display">
+                    <span id="timeMain" class="time-main">00:00</span>
+                    <span id="timeMs" class="time-ms">.00</span>
+                </div>
+            </div>
+
+            <!-- Controls -->
+            <div class="controls">
+                <!-- Reset Button -->
+                <button id="btnReset" class="btn btn-reset" title="Reset" disabled>
+                    <svg viewBox="0 0 24 24">
+                        <path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/>
+                    </svg>
+                </button>
+
+                <!-- Start / Pause Button -->
+                <button id="btnStart" class="btn btn-start" title="Start">
+                    <svg id="playIcon" viewBox="0 0 24 24">
+                        <path d="M8 5v14l11-7z"/>
+                    </svg>
+                    <svg id="pauseIcon" viewBox="0 0 24 24" style="display: none;">
+                        <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+                    </svg>
+                </button>
+
+                <!-- Lap Button -->
+                <button id="btnLap" class="btn btn-lap" title="Split/Lap" disabled>
+                    <svg viewBox="0 0 24 24">
+                        <path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6h-5.6z"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Laps Container -->
+            <div id="lapsContainer" class="laps-container">
+                <!-- Lap list items dynamically added here -->
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // Stopwatch logic variables
+        let startTime = 0;
+        let elapsedTime = 0;
+        let timerInterval = null;
+        let isRunning = false;
+        
+        let laps = [];
+        let lastLapTime = 0;
+
+        // UI elements
+        const timeMain = document.getElementById('timeMain');
+        const timeMs = document.getElementById('timeMs');
+        const btnStart = document.getElementById('btnStart');
+        const btnLap = document.getElementById('btnLap');
+        const btnReset = document.getElementById('btnReset');
+        const playIcon = document.getElementById('playIcon');
+        const pauseIcon = document.getElementById('pauseIcon');
+        const lapsContainer = document.getElementById('lapsContainer');
+        const progressCircle = document.getElementById('progressCircle');
+
+        const circleRadius = 115;
+        const circumference = 2 * Math.PI * circleRadius; // ~722.56
+
+        // Format helper: Milliseconds -> String object {main: "MM:SS", ms: ".CC"}
+        function formatTime(ms) {
+            let cents = Math.floor((ms % 1000) / 10);
+            let totalSeconds = Math.floor(ms / 1000);
+            let seconds = totalSeconds % 60;
+            let minutes = Math.floor(totalSeconds / 60) % 60;
+            let hours = Math.floor(totalSeconds / 3600);
+
+            let centsStr = cents.toString().padStart(2, '0');
+            let secondsStr = seconds.toString().padStart(2, '0');
+            let minutesStr = minutes.toString().padStart(2, '0');
+            let hoursStr = hours.toString().padStart(2, '0');
+
+            let mainTime = "";
+            if (hours > 0) {
+                mainTime = `${hoursStr}:${minutesStr}:${secondsStr}`;
+            } else {
+                mainTime = `${minutesStr}:${secondsStr}`;
+            }
+
+            return {
+                main: mainTime,
+                ms: `.${centsStr}`
+            };
+        }
+
+        // Update the visual interface
+        function updateDisplay() {
+            const formatted = formatTime(elapsedTime);
+            timeMain.textContent = formatted.main;
+            timeMs.textContent = formatted.ms;
+
+            // Animate progress ring: 1 full rotation every 60 seconds
+            const secondsProgress = (elapsedTime % 60000) / 60000;
+            const offset = circumference - (secondsProgress * circumference);
+            progressCircle.style.strokeDashoffset = offset;
+        }
+
+        // Timer Tick
+        function tick() {
+            elapsedTime = Date.now() - startTime;
+            updateDisplay();
+        }
+
+        // Start / Pause toggle
+        function toggleStart() {
+            if (isRunning) {
+                // Pause
+                clearInterval(timerInterval);
+                elapsedTime = Date.now() - startTime;
+                isRunning = false;
+                
+                // Update UI state
+                playIcon.style.display = 'block';
+                pauseIcon.style.display = 'none';
+                btnStart.classList.remove('paused');
+                btnStart.title = "Resume";
+                btnLap.disabled = true;
+            } else {
+                // Start
+                startTime = Date.now() - elapsedTime;
+                timerInterval = setInterval(tick, 10); // Update every 10ms for smooth precision
+                isRunning = true;
+                
+                // Update UI state
+                playIcon.style.display = 'none';
+                pauseIcon.style.display = 'block';
+                btnStart.classList.add('paused');
+                btnStart.title = "Pause";
+                btnLap.disabled = false;
+                btnReset.disabled = false;
+            }
+        }
+
+        // Record a split/lap
+        function recordLap() {
+            if (!isRunning) return;
+
+            const currentTotal = elapsedTime;
+            const lapDuration = currentTotal - lastLapTime;
+            lastLapTime = currentTotal;
+
+            const lapNumber = laps.length + 1;
+            laps.push({
+                number: lapNumber,
+                duration: lapDuration,
+                total: currentTotal
+            });
+
+            renderLaps();
+        }
+
+        // Reset
+        function resetStopwatch() {
+            clearInterval(timerInterval);
+            isRunning = false;
+            elapsedTime = 0;
+            startTime = 0;
+            lastLapTime = 0;
+            laps = [];
+
+            // UI resets
+            updateDisplay();
+            playIcon.style.display = 'block';
+            pauseIcon.style.display = 'none';
+            btnStart.classList.remove('paused');
+            btnStart.title = "Start";
+            btnLap.disabled = true;
+            btnReset.disabled = true;
+            
+            // Clean up Laps UI
+            lapsContainer.innerHTML = '';
+            lapsContainer.style.display = 'none';
+        }
+
+        // Render Lap list
+        function renderLaps() {
+            if (laps.length === 0) {
+                lapsContainer.style.display = 'none';
+                return;
+            }
+
+            lapsContainer.style.display = 'block';
+            lapsContainer.innerHTML = '';
+
+            // Identify fastest and slowest laps if more than 1
+            let minDuration = Infinity;
+            let maxDuration = -Infinity;
+
+            if (laps.length > 1) {
+                laps.forEach(lap => {
+                    if (lap.duration < minDuration) minDuration = lap.duration;
+                    if (lap.duration > maxDuration) maxDuration = lap.duration;
+                });
+            }
+
+            // Render laps in descending order (newest on top)
+            [...laps].reverse().forEach(lap => {
+                const item = document.createElement('div');
+                item.className = 'lap-item';
+
+                // Check highlight state
+                if (laps.length > 1) {
+                    if (lap.duration === minDuration) {
+                        item.classList.add('lap-fastest');
+                    } else if (lap.duration === maxDuration) {
+                        item.classList.add('lap-slowest');
+                    }
+                }
+
+                const lapTimeFormatted = formatTime(lap.duration);
+                const overallTimeFormatted = formatTime(lap.total);
+
+                item.innerHTML = `
+                    <span class="lap-number">Lap ${lap.number}</span>
+                    <span class="lap-time">${lapTimeFormatted.main}${lapTimeFormatted.ms}</span>
+                    <span class="lap-delta">Total: ${overallTimeFormatted.main}${overallTimeFormatted.ms}</span>
+                `;
+
+                lapsContainer.appendChild(item);
+            });
+        }
+
+        // Event listeners
+        btnStart.addEventListener('click', toggleStart);
+        btnLap.addEventListener('click', recordLap);
+        btnReset.addEventListener('click', resetStopwatch);
+
+        // Init
+        updateDisplay();
+    </script>
+</body>
+</html>
